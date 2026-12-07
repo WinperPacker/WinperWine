@@ -1,0 +1,47 @@
+name: Build WinperWine
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch: # Позволяет запускать сборку вручную кнопкой
+
+jobs:
+  build-macos:
+    runs-on: macos-14 # Используем сервер Apple Silicon (M1)
+    
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v3
+
+    - name: Install Dependencies
+      run: |
+        brew install cmake bison flex pkg-config mingw-w64
+        brew install --build-from-source freetype gnutls
+
+    - name: Download Wine Staging Source
+      run: |
+        git clone --depth 1 https://gitlab.winehq.org/wine/wine-staging.git
+        cd wine-staging
+        ./staging/patchinstall.py DESTDIR=../patches || true # Применяем наши патчи
+
+    - name: Configure WinperWine
+      run: |
+        cd wine-staging
+        ./configure --enable-win64 --without-oss --without-alsa --without-capi --without-coreaudio --with-coreaudio=no --enable-archs=i386,x86_64 CFLAGS="-O2" CXXFLAGS="-O2"
+        
+    - name: Compile WinperWine
+      run: |
+        cd wine-staging
+        make -j$(sysctl -n hw.ncpu)
+
+    - name: Package Artifact
+      run: |
+        cd wine-staging
+        make install DESTDIR=../output
+        tar -czf WinperWine-macOS-arm64.tar.gz -C ../output .
+        
+    - name: Upload Build Artifact
+      uses: actions/upload-artifact@v3
+      with:
+        name: WinperWine-Build
+        path: wine-staging/WinperWine-macOS-arm64.tar.gz

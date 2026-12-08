@@ -3,11 +3,11 @@ name: Build WinperWine
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch: # Позволяет запускать сборку вручную кнопкой
+  workflow_dispatch:
 
 jobs:
   build-macos:
-    runs-on: macos-14 # Используем сервер Apple Silicon (M1)
+    runs-on: macos-14
     
     steps:
     - name: Checkout Code
@@ -15,14 +15,30 @@ jobs:
 
     - name: Install Dependencies
       run: |
-        brew install cmake bison flex pkg-config mingw-w64
+        brew install cmake bison flex pkg-config mingw-w64 meson ninja molten-vk
         brew install --build-from-source freetype gnutls
 
     - name: Download Wine Staging Source
       run: |
         git clone --depth 1 https://gitlab.winehq.org/wine/wine-staging.git
         cd wine-staging
-        ./staging/patchinstall.py DESTDIR=../patches || true # Применяем наши патчи
+        ./staging/patchinstall.py DESTDIR=../patches || true
+
+    - name: Download DXMT
+      run: |
+        curl -L -o dxmt.tar.gz https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz
+        tar -xzf dxmt.tar.gz
+        
+        if [ -d "dxmt/i386-windows" ]; then
+          cp dxmt/i386-windows/*.dll wine-staging/dlls/
+        fi
+        if [ -d "dxmt/x86_64-windows" ]; then
+          cp dxmt/x86_64-windows/*.dll wine-staging/dlls/
+        fi
+        
+        if [ -f "dxmt/x86_64-unix/winemetal.so" ]; then
+          cp dxmt/x86_64-unix/winemetal.so wine-staging/dlls/
+        fi
 
     - name: Configure WinperWine
       run: |

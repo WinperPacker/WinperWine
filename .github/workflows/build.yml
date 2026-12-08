@@ -8,56 +8,48 @@ on:
 jobs:
   build-macos:
     runs-on: macos-14
-    
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v3
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-    - name: Install Dependencies
-      run: |
-        brew install cmake bison flex pkg-config mingw-w64 meson ninja molten-vk
-        brew install --build-from-source freetype gnutls
+      - name: Install Dependencies
+        run: |
+          brew install cmake bison flex pkg-config mingw-w64 meson ninja molten-vk
+          brew install --build-from-source freetype gnutls
 
-    - name: Download Wine Staging Source
-      run: |
-        git clone --depth 1 https://gitlab.winehq.org/wine/wine-staging.git
-        cd wine-staging
-        ./staging/patchinstall.py DESTDIR=../patches || true
+      - name: Download Wine Staging Source
+        run: |
+          git clone --depth 1 https://gitlab.winehq.org/wine/wine-staging.git
+          cd wine-staging
+          ./staging/patchinstall.py DESTDIR=../patches || true
 
-    - name: Download DXMT
-      run: |
-        curl -L -o dxmt.tar.gz https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz
-        tar -xzf dxmt.tar.gz
-        
-        if [ -d "dxmt/i386-windows" ]; then
-          cp dxmt/i386-windows/*.dll wine-staging/dlls/
-        fi
-        if [ -d "dxmt/x86_64-windows" ]; then
-          cp dxmt/x86_64-windows/*.dll wine-staging/dlls/
-        fi
-        
-        if [ -f "dxmt/x86_64-unix/winemetal.so" ]; then
-          cp dxmt/x86_64-unix/winemetal.so wine-staging/dlls/
-        fi
+      - name: Inject Custom Libraries (DXMT, DXVK, VC++)
+        run: |
+          # Копируем наши локальные 64-битные библиотеки в исходники Wine
+          cp deps/WinperWine64/dlls/*.dll wine-staging/dlls/
+          cp deps/WinperWine64/dlls/winemetal.so wine-staging/dlls/
+          
+          # Копируем 32-битные библиотеки
+          cp deps/WinperWine32/dlls/*.dll wine-staging/dlls/
 
-    - name: Configure WinperWine
-      run: |
-        cd wine-staging
-        ./configure --enable-win64 --without-oss --without-alsa --without-capi --without-coreaudio --with-coreaudio=no --enable-archs=i386,x86_64 CFLAGS="-O2" CXXFLAGS="-O2"
-        
-    - name: Compile WinperWine
-      run: |
-        cd wine-staging
-        make -j$(sysctl -n hw.ncpu)
+      - name: Configure WinperWine
+        run: |
+          cd wine-staging
+          ./configure --enable-win64 --without-oss --without-alsa --without-capi --without-coreaudio --with-coreaudio=no --enable-archs=i386,x86_64 CFLAGS="-O2" CXXFLAGS="-O2"
 
-    - name: Package Artifact
-      run: |
-        cd wine-staging
-        make install DESTDIR=../output
-        tar -czf WinperWine-macOS-arm64.tar.gz -C ../output .
-        
-    - name: Upload Build Artifact
-      uses: actions/upload-artifact@v3
-      with:
-        name: WinperWine-Build
-        path: wine-staging/WinperWine-macOS-arm64.tar.gz
+      - name: Compile WinperWine
+        run: |
+          cd wine-staging
+          make -j$(sysctl -n hw.ncpu)
+
+      - name: Package Artifact
+        run: |
+          cd wine-staging
+          make install DESTDIR=../output
+          tar -czf WinperWine-macOS-arm64.tar.gz -C ../output .
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinperWine-Build
+          path: wine-staging/WinperWine-macOS-arm64.tar.gz
